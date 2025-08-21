@@ -1,0 +1,202 @@
+# -----------------------
+# Inventory Setup
+# -----------------------
+
+# Stock tracked in base units (g, ml, units)
+inventory = {
+    "flour": 10000,          # grams (10 x 1kg bags)
+    "sugar": 10000,          # grams (10 x 1kg bags)
+    "salt": 12000,           # grams (12 x 1kg bags)
+    "yeast": 5000,           # grams (10 x 500g packs)
+    "milk": 12000,           # millilitres (12 x 1L cartons)
+    "butter": 5000,          # grams (20 x 250g packs)
+    "egg": 180,              # whole eggs (6 trays of 30)
+    "dark_chocolate": 7000,  # grams (5 x 1kg bags, ~140 sticks total)
+    "cream": 3000            # millilitres (3 x 1L cartons)
+}
+
+# Default order sizes for replenishment (same units as inventory)
+ORDER_SIZES = {
+    "flour": 10000,          # one order = 10kg flour
+    "sugar": 10000,
+    "salt": 12000,
+    "yeast": 5000,
+    "milk": 12000,
+    "butter": 5000,
+    "egg": 180,              # one order = 180 eggs
+    "dark_chocolate": 7000,
+    "cream": 3000
+}
+
+# Units shown to the user when displaying stock
+DISPLAY_UNITS = {
+    "flour": "g",
+    "sugar": "g",
+    "salt": "g",
+    "yeast": "g",
+    "milk": "ml",
+    "butter": "g",
+    "egg": "units",
+    "dark_chocolate": "g",
+    "cream": "ml"
+}
+
+# Recipes (per single product) in base units
+RECIPES = {
+    "croissant": {
+        "flour": 250, "sugar": 30, "salt": 5, "yeast": 6,
+        "milk": 145,  # 130ml + 15ml
+        "butter": 30, "egg": 1
+    },
+    "pain_au_chocolat": {
+        "flour": 250, "sugar": 30, "salt": 5, "yeast": 6,
+        "milk": 145, "butter": 30,
+        "dark_chocolate": 100,  # 2 sticks ≈ 100g
+        "egg": 1
+    },
+    "eclair": {
+        "butter": 60, "flour": 75, "egg": 3, "salt": 1,
+        "milk": 250, "sugar": 50, "dark_chocolate": 100, "cream": 50
+    },
+    "baguette": {
+        "flour": 500, "salt": 10, "yeast": 7
+    },
+    "pain_de_campagne": {    # simplified mix of different flours
+        "flour": 500, "salt": 10, "yeast": 7
+    },
+    "brioche": {
+        "flour": 250, "sugar": 30, "salt": 5, "yeast": 6,
+        "egg": 3, "butter": 125, "milk": 40
+    }
+}
+
+# Menu options are simply the list of recipes
+MENU = list(RECIPES.keys())
+
+
+# -----------------------
+# Utility / Validation
+# -----------------------
+
+def input_int(prompt, min_value=None, max_value=None):
+    """Ask user for an integer with error handling + optional limits."""
+    try:
+        value = int(input(prompt))  # try to convert to int
+    except ValueError:
+        print("Invalid input: please enter a whole number.")
+        return None
+    if min_value is not None and value < min_value:  # enforce lower limit
+        print(f"Value must be at least {min_value}.")
+        return None
+    if max_value is not None and value > max_value:  # enforce upper limit
+        print(f"Value must be at most {max_value}.")
+        return None
+    return value
+
+
+def show_inventory():
+    """Print current inventory in a readable way."""
+    print("\n--- Current Inventory ---")
+    for item, qty in inventory.items():
+        unit = DISPLAY_UNITS.get(item, "")
+        print(f"{item}: {qty} {unit}")
+    print("-------------------------\n")
+
+
+# -----------------------
+# Core Actions
+# -----------------------
+
+def bake_items():
+    """Bake chosen items if enough stock is available."""
+    print("\nSelect a product to bake:")
+    for i, item in enumerate(MENU, start=1):  # numbered menu
+        print(f"{i}. {item}")
+    choice = input_int("Enter item number: ", 1, len(MENU))
+    if choice is None:
+        return
+
+    product = MENU[choice - 1]  # get recipe name
+    qty = input_int("How many to bake? ", 1)
+    if qty is None:
+        return
+
+    # Check if there’s enough stock
+    missing = []
+    for ingredient, per_unit in RECIPES[product].items():
+        required = per_unit * qty
+        if inventory.get(ingredient, 0) < required:
+            short = required - inventory.get(ingredient, 0)
+            missing.append((ingredient, short))
+
+    # If stock is missing, cancel the bake
+    if missing:
+        print("\nInsufficient stock for this bake:")
+        for ing, short in missing:
+            unit = DISPLAY_UNITS.get(ing, "")
+            print(f" - {ing}: short by {short} {unit}")
+        print("Action cancelled.\n")
+        return
+
+    # Deduct used ingredients from inventory
+    for ingredient, per_unit in RECIPES[product].items():
+        inventory[ingredient] -= per_unit * qty
+
+    print(f"\nBaked {qty} x {product}. Inventory updated.\n")
+
+
+def receive_delivery():
+    """Replenish stock by receiving deliveries."""
+    print("\nSelect an item to receive (requisition/delivery):")
+    items = list(ORDER_SIZES.keys())
+    for i, item in enumerate(items, start=1):
+        pack = ORDER_SIZES[item]
+        unit = DISPLAY_UNITS.get(item, "")
+        print(f"{i}. {item} (+{pack} {unit} per order unit)")
+    choice = input_int("Enter item number: ", 1, len(items))
+    if choice is None:
+        return
+
+    item_name = items[choice - 1]
+    units_received = input_int("How many order units received? ", 1)
+    if units_received is None:
+        return
+
+    # Add stock based on number of order units received
+    addition = ORDER_SIZES[item_name] * units_received
+    inventory[item_name] += addition
+    unit = DISPLAY_UNITS.get(item_name, "")
+    print(f"\nReceived {units_received} order unit(s) of {item_name} "
+          f"(+{addition} {unit}). Inventory updated.\n")
+
+
+# -----------------------
+# Main Menu Loop
+# -----------------------
+
+def main():
+    """Main loop for user interaction."""
+    while True:
+        print("Select Action:")
+        print("1. Bake items")
+        print("2. Receive delivery")
+        print("3. Check inventory")
+        print("4. Exit")
+
+        choice = input_int("Enter choice: ", 1, 4)
+        if choice is None:
+            continue
+
+        if choice == 1:
+            bake_items()
+        elif choice == 2:
+            receive_delivery()
+        elif choice == 3:
+            show_inventory()
+        elif choice == 4:
+            print("Goodbye!")
+            break
+
+
+if __name__ == "__main__":
+    main()  # start program
